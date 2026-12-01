@@ -176,7 +176,7 @@ Deliberate decisions from the v0.1.1 and v0.2.1 hardening passes. Changing any o
 - **The Obsidian webhook uses `verify=False` on purpose** (the Local REST API plugin serves a self-signed cert on localhost); the urllib3 warning is intentionally silenced.
 - **`audioop` is stdlib only through Python 3.12** (removed in 3.13+). Pi OS Bookworm ships 3.11. If you move to 3.13+, swap to `soxr` or `scipy.signal.resample_poly`.
 - **The enclosure is the Polycase WP-23** (gray polycarbonate, NEMA 4X / IP65), which replaced the discontinued WP-50. Keep the BOM and docs consistent on this part.
-- **Repo changes are local-first** (as of 2026-06-16): edit the local clone, run the suites, then a human runs `git commit && git push`. The GitHub API is the backup. See GitHub Push Workflow below.
+- **Repo changes go branch → PR → green CI → merge, done by Claude** (since 2026-11-29; local-first with Lane pushing from 2026-06-16 until then). See GitHub Push Workflow below.
 
 ---
 
@@ -194,22 +194,15 @@ The device firmware is also unit-tested in `device/tests/` (`test_recorder.py` a
 
 ## GitHub Push Workflow
 
-**Default: local-first** (as of 2026-06-16; faster than the API). The standard loop:
+**Since 2026-11-29: Claude pushes and merges, always through a PR** (Tier 1 in the `git-workflow` skill, which has the full procedure). The loop:
 
-1. Edit files in the local clone (it lives inside the connected Cowork project folder, so the agent's file tools can reach it).
-2. Run both test suites in the sandbox: `(cd backend && pytest) && (cd device && pytest)`.
-3. Hand the human a single `git add -A && git commit -m "…" && git push` to run on their Mac.
+1. Work in a real clone with credentials: in a cloud session, `add_repo` with push access; in Claude Code on the Mac, the clone at `~/Documents/Claude.nosync/Projects/shower-thoughts`. Never run git on the mounted notes folder (git's locks fail on it).
+2. Branch, edit, and run both suites: `(cd backend && pytest) && (cd device && pytest)`.
+3. Push the branch and open a PR; merge (squash) once CI (`.github/workflows/tests.yml`) is green on it; tell Lane what landed. Since 2026-11-30 `main`'s ruleset requires that `test` check, so a direct push or a force-push to `main` is refused.
 
-The agent's sandbox never runs `git`: git's lock/hardlink operations fail on the FUSE-mounted folder ("could not lock config file … Operation not permitted"), and the sandbox can't authenticate a push. So cloning, committing, tagging, and pushing are all done by the human on their Mac (native filesystem, their credentials via `gh`/Keychain).
+For a small file change, the GitHub connector (`create_branch`, `push_files`, `create_pull_request`) works too, but it runs no tests. The API tools **cannot create tags or releases**: tag from a clone after the merge (`git tag vX.Y.Z && git push origin vX.Y.Z`) or use the GitHub Releases UI.
 
-**Backup — GitHub API** (use when away from the Mac or no local clone is available):
-
-1. Read the current file SHA via `get_file_contents`
-2. Base64-encode the new content
-3. Call `create_or_update_file` with the SHA to update, or omit SHA to create
-4. For multi-file changes, use `push_files` with a branch ref
-
-The `main` branch is the only branch; no PRs needed for solo work. Note the API tools can create/update files but **cannot create tags or releases** — tag releases locally (`git tag vX.Y.Z && git push origin vX.Y.Z`) or via the GitHub Releases UI.
+History: until 2026-11-29 the agent never ran git here (the FUSE-mounted folder broke git's locks and the sandbox couldn't authenticate a push), so Lane ran every commit and push, and `main` took direct pushes with no PRs.
 
 ---
 
